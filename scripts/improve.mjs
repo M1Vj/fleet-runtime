@@ -3076,6 +3076,51 @@ export function harvestPlanCandidates(replyText) {
   return out;
 }
 
+function readPlanFence(lines, start) {
+  const opener = lines[start]?.match(/^([ \t]*)(`{3,}|~{3,})[\w+-]*[ \t]*\r?$/);
+  if (!opener) return null;
+  const [, indent, delimiter] = opener;
+  let end = start + 1;
+  while (end < lines.length && lines[end].trim() !== delimiter) end++;
+  if (end === lines.length) return null;
+  const body = lines.slice(start + 1, end).map((line) => line.startsWith(indent) ? line.slice(indent.length) : line);
+  return { end, body };
+}
+
+function normalizeWrappedV3Plan(lines, allowWrapper = true) {
+  let fields = [];
+  const files = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim().replace(/^#{1,6}\s+/, "").replace(/^\*\*(TITLE:|SUMMARY:|RISKS:)\*\*/, "$1")
+      .replace(/^\*\*(FILE path=.+)\*\*$/, "$1");
+    if (line?.startsWith("TITLE:") && line.slice(6).trim()) {
+      if (files.length) break;
+      fields = [line];
+    } else if (fields.length && !files.length && /^(SUMMARY|RISKS):/.test(line)) {
+      fields.push(line);
+    } else if (fields.length && line?.startsWith("FILE path=")) {
+      const fence = readPlanFence(lines, i + 1);
+      if (!fence) throw new Error("missing adjacent plan file fence");
+      const content = fence.body.join("\n").replace(/\r$/, "");
+      files.push({ path: line.slice("FILE path=".length).trim(), content });
+      i = fence.end;
+    } else if (line !== "") {
+      if (files.length) break;
+      fields = [];
+      const wrapper = readPlanFence(lines, i);
+      if (wrapper) {
+        if (allowWrapper) {
+          const wrapped = normalizeWrappedV3Plan(wrapper.body, false);
+          if (wrapped) return wrapped;
+        }
+        i = wrapper.end;
+      }
+    }
+  }
+  // Keep metadata separate from literal file content when validating the normalized plan.
+  return files.length ? { fields, files } : null;
+}
+
 export function salvagePlan(replyText, fallbackTitle) {
   const candidates = harvestPlanCandidates(replyText);
   let lastErr = new Error("no plan candidates");
@@ -3086,6 +3131,19 @@ export function salvagePlan(replyText, fallbackTitle) {
     } catch (err) {
       lastErr = err;
     }
+  }
+  const v3 = normalizeWrappedV3Plan(String(replyText ?? "").split("\n"));
+  if (v3) {
+    const blocks = v3.files.map(({ path, content }) => `FILE path=${path}\n\`\`\`\n${content}\n\`\`\``);
+    const plan = parsePlanV3(["PLAN", ...v3.fields, ...blocks].join("\n"), fallbackTitle);
+    if (plan.files.length !== v3.files.length || plan.files.some((file, i) =>
+      file.path !== v3.files[i].path || file.content !== v3.files[i].content)) {
+      throw new Error("ambiguous plan file fence");
+    }
+    const field = (label) => v3.fields.find((line) => line.startsWith(label))?.slice(label.length).trim() || "";
+    const summary = field("SUMMARY:");
+    return { ...plan, title: field("TITLE:").slice(0, 120), summary: summary.slice(0, 1000),
+      prBody: summary.slice(0, 1000), risks: field("RISKS:").slice(0, 800), degraded: false };
   }
   throw lastErr;
 }

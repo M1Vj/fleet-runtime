@@ -76,6 +76,10 @@ export function createWorkflowTelemetry(lane, { now = Date.now, write = console.
     terminal(outcome, cause = failureCause, outcomePhase) {
       if (finished) return;
       end();
+      // A successful gate can still be blocked by a failed state push.
+      if (cause === "push-failed" && (outcome === "SUCCESS" || outcome === "NO-OP")) {
+        outcome = "BLOCKED";
+      }
       if (cause === "none" && !new Set(["SUCCESS", "NO-OP", "SCAN-DONE"]).has(outcome)) cause = "gate-blocked";
       emit("terminal", OUTCOMES.has(outcome) ? outcome : "FAILED", cause, true, outcomePhase);
       finished = true;

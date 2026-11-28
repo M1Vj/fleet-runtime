@@ -72,6 +72,16 @@ test("push failure overrides an earlier error phase when persistence is explicit
   assert.match(lines.at(-1), /phase=persistence status=terminal outcome=BLOCKED cause=push-failed/);
 });
 
+test("a failed merge state push cannot retain a successful terminal outcome", () => {
+  for (const outcome of ["SUCCESS", "NO-OP"]) {
+    const lines = [];
+    const telemetry = createWorkflowTelemetry("merge", { write: (line) => lines.push(line) });
+    telemetry.phase("persistence");
+    telemetry.terminal(outcome, "push-failed", "persistence");
+    assert.match(lines.at(-1), /phase=persistence status=terminal outcome=BLOCKED cause=push-failed/);
+  }
+});
+
 test("ordinary original failure retains its phase and cause after successful persistence", () => {
   const lines = [];
   const telemetry = createWorkflowTelemetry("merge", { write: (line) => lines.push(line) });
@@ -174,7 +184,7 @@ test("scan phase notices and the first three child summaries fit the step notice
   assert.match(lines.at(-1), /phase=children status=terminal outcome=SCAN-FAILED cause=child-failed/);
 });
 
-test("patrol entrypoint annotates an actual preflight failure without changing its exit code", () => {
+test("patrol entrypoint reports a blocked preflight without changing its exit code", () => {
   const temporaryRoot = mkdtempSync(path.join(tmpdir(), "fleet-telemetry-patrol-"));
   const moduleUrl = new URL("../scripts/patrol.mjs", import.meta.url).href;
   try {
@@ -199,7 +209,7 @@ test("patrol entrypoint annotates an actual preflight failure without changing i
     assert.equal(annotations.length, 3);
     assert.match(annotations[0], /phase=preflight status=start/);
     assert.match(annotations[1], /phase=preflight status=failed/);
-    assert.match(annotations[2], /phase=preflight status=terminal outcome=FAILED/);
+    assert.match(annotations[2], /phase=preflight status=terminal outcome=BLOCKED/);
     assert.ok(!`${result.stdout}${result.stderr}`.includes("synthetic-private-provider-error"));
     assert.ok(!`${result.stdout}${result.stderr}`.includes("::error::injected"));
   } finally {

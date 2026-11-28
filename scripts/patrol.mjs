@@ -1211,7 +1211,8 @@ export async function main() {
         }
       } catch {}
     }
-    terminal(err.reason === "MODEL_UNAVAILABLE" ? "EXHAUSTED" : "BLOCKED", { runId, code, trigger });
+    const terminalOutcome = err.reason === "MODEL_UNAVAILABLE" ? "EXHAUSTED" : "BLOCKED";
+    terminal(terminalOutcome, { runId, code, trigger });
     if (identity && !statePushAttempted && gitHasChanges(REPO_ROOT, ["state", "audit"])) {
       try {
         gitAdd(REPO_ROOT, ["state", "audit"]);
@@ -1238,7 +1239,7 @@ export async function main() {
     // Preserve fatal incidents and any push outcome in the final local audit;
     // never replay the push merely to persist this note.
     writePatrolAudit(failureStatus);
-    telemetry.terminal("FAILED");
+    telemetry.terminal(terminalOutcome);
     return code;
   }
 }

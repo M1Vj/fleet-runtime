@@ -204,7 +204,8 @@ test("public write failures do not expose filesystem error details", async () =>
 test("private catalog failures retain bounded diagnostic detail", async () => {
   const temporaryRoot = mkdtempSync(path.join(tmpdir(), "refresh-private-catalog-error-"));
   const originalError = console.error;
-  const sentinel = path.join(temporaryRoot, "private-catalog-error");
+  const sentinel = "/nonexistent-fleet-runtime/private-catalog-error";
+  const oversizedSentinel = `/nonexistent-fleet-runtime${"/segment-0123456789".repeat(12)}/private-catalog-error`;
   const errors = [];
   try {
     console.error = (...args) => errors.push(args.join(" "));
@@ -215,8 +216,23 @@ test("private catalog failures retain bounded diagnostic detail", async () => {
     });
     assert.equal(exitCode, 1);
     const output = errors.join("\n");
-    assert.match(output, /MODEL_REFRESH_FAILED reason=catalog-unavailable/);
-    assert.equal(output.includes(sentinel), true);
+    const detailMatch = output.match(/MODEL_REFRESH_FAILED reason=catalog-unavailable detail=(.*)/);
+    assert.ok(detailMatch, "private catalog failure must include bounded detail");
+    assert.equal(detailMatch[1].includes(sentinel), true);
+    assert.ok(detailMatch[1].length <= 160, "private catalog failure detail must not exceed 160 chars");
+
+    errors.length = 0;
+    const oversizedExitCode = await main({
+      FLEET_DATA_CLASS: "private",
+      FLEET_STATE_ROOT: temporaryRoot,
+      ZEN_MODELS_URL: `file://${oversizedSentinel}`,
+    });
+    assert.equal(oversizedExitCode, 1);
+    const oversizedMatch = errors.join("\n").match(/MODEL_REFRESH_FAILED reason=catalog-unavailable detail=(.*)/);
+    assert.ok(oversizedMatch, "oversized private catalog failure must include bounded detail");
+    assert.equal(oversizedMatch[1].length, 160);
+    assert.equal(oversizedMatch[1].includes("/nonexistent-fleet-runtime/segment-0123456789"), true);
+    assert.equal(oversizedMatch[1].includes("private-catalog-error"), false);
   } finally {
     console.error = originalError;
     rmSync(temporaryRoot, { recursive: true, force: true });

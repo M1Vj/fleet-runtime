@@ -708,7 +708,7 @@ export function runOnce({ prompt, sessionId, variant, timeoutMs = MODEL_TIMEOUTS
     // used. Variants now belong in the model reference, not a separate flag.
     // https://opencode.ai/v2/docs/cli/commands/
     const args = ["run", "--standalone", "--format", "json", "-m", variant ? `${selected}#${variant}` : selected];
-    if (env.FLEET_OPENCODE_DEBUG === "1") args.push("--print-logs", "--log-level", "DEBUG");
+    if (env.FLEET_OPENCODE_DEBUG === "1") args.push("--print-logs", "--log-level", "debug");
     // Capability and exact-session continuity are independent of auth mode.
     // Anonymous, provider-authorized calls must retain xhigh/plain selection
     // and a supplied session rather than silently dropping either argument.

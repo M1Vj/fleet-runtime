@@ -172,11 +172,20 @@ test("legacy review records bounded non-secret model failure diagnostics", async
   }
 });
 
-test("actual orchestrate workflow review environment derives the enforced advisory permission map", async () => {
+test("actual orchestrate workflow review environment derives the enforced advisory permission map", async (t) => {
   const runtimeRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-  const controlRoot = process.env.FLEET_CONTROL_WORKTREE
-    || runtimeRoot.replace(/runtime$/u, "control");
-  const controlWorkflow = path.join(controlRoot, ".github/workflows/orchestrate.yml");
+  const explicitControlRoot = process.env.FLEET_CONTROL_WORKTREE;
+  const derivedControlRoot = /runtime$/u.test(runtimeRoot)
+    ? runtimeRoot.replace(/runtime$/u, "control")
+    : "";
+  const controlRoot = explicitControlRoot || derivedControlRoot;
+  const controlWorkflow = controlRoot
+    ? path.join(controlRoot, ".github/workflows/orchestrate.yml")
+    : "";
+  if (!explicitControlRoot && (!controlWorkflow || !existsSync(controlWorkflow))) {
+    t.skip("sibling control checkout not available; set FLEET_CONTROL_WORKTREE to enforce cross-repo check");
+    return;
+  }
   const workflow = readFileSync(controlWorkflow, "utf8");
   const reviewStart = workflow.indexOf("      - name: execute orchestration task");
   const cleanupStart = workflow.indexOf("      - name: cleanup advisory model workspace", reviewStart);

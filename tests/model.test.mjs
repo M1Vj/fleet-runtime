@@ -184,6 +184,49 @@ test("anonymous provider-authorized calls preserve variant and exact session arg
   assert.equal(args[args.indexOf("-s") + 1], "sess-anonymous-1");
 });
 
+test("runOnce passes lowercase debug log-level when FLEET_OPENCODE_DEBUG=1", async () => {
+  const { runOnce } = await import("../scripts/lib/model.mjs");
+  const { dir, capture } = makeFakeOpencode();
+  const stateRoot = mkdtempSync(path.join(tmpdir(), "fleet-debug-state-"));
+  const baseEnv = {
+    PATH: `${dir}:${process.env.PATH}`,
+    HOME: process.env.HOME,
+    FLEET_STATE_ROOT: stateRoot,
+    FLEET_OPENCODE_AUTH: "test-auth",
+    FLEET_INDEFINITE_DISABLE: "1",
+  };
+  try {
+    const r = await runOnce({
+      prompt: "debug check",
+      timeoutMs: 15000,
+      env: { ...baseEnv, FLEET_OPENCODE_DEBUG: "1" },
+      model: PRIMARY_MODEL,
+    });
+    assert.equal(r.reply, "hello-test");
+    const args = await lastArgs(capture);
+    const printLogsIndex = args.indexOf("--print-logs");
+    const logLevelIndex = args.indexOf("--log-level");
+    assert.notEqual(printLogsIndex, -1);
+    assert.notEqual(logLevelIndex, -1);
+    assert.equal(args[logLevelIndex + 1], "debug");
+    assert.equal(args.includes("DEBUG"), false);
+
+    const rOff = await runOnce({
+      prompt: "debug off check",
+      timeoutMs: 15000,
+      env: baseEnv,
+      model: PRIMARY_MODEL,
+    });
+    assert.equal(rOff.reply, "hello-test");
+    const argsOff = await lastArgs(capture);
+    assert.equal(argsOff.includes("--print-logs"), false);
+    assert.equal(argsOff.includes("--log-level"), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(stateRoot, { recursive: true, force: true });
+  }
+});
+
 test("caller session is not treated as provider-returned when response omits sessionID", async () => {
   const { runOnce } = await import("../scripts/lib/model.mjs");
   const { dir } = makeFakeOpencode({ includeSession: false });

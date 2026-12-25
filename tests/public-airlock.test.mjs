@@ -745,14 +745,21 @@ test("ci-diag and emergency-stop require cost opt-in but not public activation",
   assert.match(stop, /name: record public stop request/);
 });
 
-test("every OpenCode installation is pinned exactly to 1.18.33", () => {
+test("every OpenCode installation is pinned exactly to @opencode/cli@2.0.26", () => {
+  let installCount = 0;
   for (const name of WORKFLOW_FILES) {
     const text = workflowText(name);
-    for (const match of text.matchAll(/npm\s+install\s+-g\s+opencode-ai@([^\s'"\\]+)/g)) {
-      assert.equal(match[1], "1.18.33", `${name} must pin opencode-ai to 1.18.33`);
+    for (const match of text.matchAll(/@opencode\/cli(?:@([^\s'"\\;&|)]*))?(?=$|[\s'"\\;&|)])/gi)) {
+      installCount += 1;
+      assert.equal(match[1], "2.0.26", `${name} must pin @opencode/cli to 2.0.26`);
     }
-    assert.doesNotMatch(text, /opencode-ai@(?:1\.18\.21|latest|[~^<>=])/i, `${name} contains mutable or stale OpenCode versioning`);
+    assert.doesNotMatch(
+      text,
+      /\bopencode-ai\b/i,
+      `${name} contains legacy opencode-ai package reference`,
+    );
   }
+  assert.ok(installCount > 0, "expected at least one pinned @opencode/cli installation across workflows");
 });
 
 test("thesis uploads require the canonical public manifest", () => {
